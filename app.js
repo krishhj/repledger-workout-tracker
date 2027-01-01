@@ -1,0 +1,166 @@
+'use strict';
+const icons = {
+  mark:'<path d="M4 15h16M6 10v10M9 8v14M15 8v14M18 10v10" stroke-width="2.7"/>',
+  log:'<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="1"/><path d="M7 3v4m10-4v4M3 10h18M7 14h3m4 0h3m-10 3h3"/>',
+  history:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-2v6l4 2"/>',
+  download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  left:'<path d="m15 5-7 7 7 7"/>',
+  right:'<path d="m9 5 7 7-7 7"/>',
+  close:'<path d="m6 6 12 12M18 6 6 18"/>',
+  clipboard:'<rect x="5" y="5" width="14" height="16" rx="1"/><path d="M9 5V3h6v2M8 10h8m-8 4h8m-8 4h5"/>',
+  edit:'<path d="m4 16 12-12 4 4L8 20H4zM13 7l4 4"/>'
+};
+function icon(name,size=22){return '<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter">'+icons[name]+'</svg>'}
+const escapeHTML = s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const storageKey='repledger-data-v1';
+function readData(){
+  try {
+    const data=JSON.parse(localStorage.getItem(storageKey)||'{}');
+    return {unit:data.unit==='kg'?'kg':'lb',entries:Array.isArray(data.entries)?data.entries.filter(e=>e && typeof e.id==='string' && typeof e.name==='string' && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && ['lb','kg'].includes(e.unit) && Array.isArray(e.sets) && e.sets.length && e.sets.every(s=>Number.isFinite(s.reps)&&s.reps>0&&Number.isFinite(s.weight)&&s.weight>=0)):[]};
+  } catch {return {unit:'lb',entries:[]}}
+}
+let data=readData();
+function save(){
+  try {localStorage.setItem(storageKey,JSON.stringify(data));return true}
+  catch {notify('Storage is unavailable. Export to keep your entries.');return false}
+}
+function dateKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function parseDate(s){const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d,12)}
+function addDays(d,n){const next=new Date(d);next.setDate(next.getDate()+n);return next}
+function monday(d){return addDays(d,-((d.getDay()+6)%7))}
+function today(){return dateKey(new Date())}
+function format(d,options){return new Intl.DateTimeFormat('en-US',options).format(d)}
+function weekLabel(start){
+  const end=addDays(start,6);
+  return format(start,{month:'short',day:'numeric'})+' – '+format(end,{...(start.getMonth()!==end.getMonth()?{month:'short'}:{}),day:'numeric',year:'numeric'});
+}
+let selected=today(), weekStart=monday(parseDate(selected)), view='daily';
+const app=document.getElementById('app'), dialog=document.getElementById('entry-dialog');
+function weightIn(weight,from,to){return from===to?weight:Math.round((to==='kg'?weight/2.2046226218:weight*2.2046226218)*100)/100}
+function entriesOn(date){return data.entries.filter(e=>e.date===date)}
+function unitControls(){return '<div class="units" aria-label="Weight unit">'+['lb','kg'].map(u=>'<button data-unit="'+u+'" class="'+(data.unit===u?'selected':'')+'" aria-pressed="'+(data.unit===u)+'">'+(u==='lb'?'lb':'kg')+'</button>').join('')+'</div>'}
+function exportButton(){return '<button class="export-btn" data-action="export">'+icon('download',18)+' Export Excel</button>'}
+function art(){return `<svg viewBox="0 0 280 230" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs><pattern id="dots" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.3" fill="#171715"/></pattern></defs>
+<path d="M0 0h280v230H0z" fill="#c8b9ff"/><path d="M190 0h90v230H86z" fill="url(#dots)" opacity=".5"/>
+<circle cx="141" cy="115" r="83" fill="#f8e34a" stroke="#171715" stroke-width="3"/>
+<g fill="none" stroke="#171715" stroke-width="3"><path d="m21 155 29-15m-20 28 32-17m-18 28 26-14M212 61l28-16m-20 26 34-19m-20 29 26-14"/></g>
+<g transform="translate(140 115) rotate(-31)" stroke="#171715" stroke-width="4" stroke-linejoin="round">
+<path d="M-84 -9H84V9H-84z" fill="#fffefa"/><path d="M-41 -9h82v18h-82z" fill="#171715"/>
+<path d="M-76 -29h16v58h-16zM60 -29h16v58H60z" fill="#fffefa"/>
+<path d="M-61 -39h20v78h-20zM41 -39h20v78H41z" fill="#ff9e8c"/>
+<path d="M-57 -35v70m104-70v70" fill="none" stroke-width="2"/>
+<path d="M-89 -5h13v10h-13zM76 -5h13v10H76z" fill="#171715"/>
+</g><path d="m22 25 4 8 8 4-8 4-4 8-4-8-8-4 8-4z" fill="#fffefa" stroke="#171715" stroke-width="2"/>
+</svg>`}
+function render(){
+  const start=weekStart, days=Array.from({length:7},(_,i)=>dateKey(addDays(start,i)));
+  const weekEntries=data.entries.filter(e=>days.includes(e.date));
+  const daysLogged=new Set(weekEntries.map(e=>e.date)).size;
+  const sets=weekEntries.reduce((n,e)=>n+e.sets.length,0);
+  const nav=[['daily','log','Daily log'],['weekly','calendar','Weekly view'],['history','history','History']];
+  const titles={daily:['Workout log','Track your sets, reps, and weight as you train.'],weekly:['Weekly view','Review your training one day at a time.'],history:['Workout history','Review past sessions and export your workout log.']};
+  const [title,subtitle]=titles[view];
+  app.innerHTML=`<div class="shell"><aside class="sidebar">
+    <div class="brand"><span class="brand-mark">${icon('mark',28)}</span>RepLedger</div>
+    <div class="nav-wrap"><div class="side-label nav-label">Workspace</div><nav class="nav" aria-label="Main navigation">${nav.map(([id,ic,label])=>'<button data-view="'+id+'" class="'+(view===id?'active':'')+'" '+(view===id?'aria-current="page"':'')+'>'+icon(ic,21)+label+'</button>').join('')}</nav></div>
+    <div class="side-bottom"><div><div class="side-label">Weight unit</div>${unitControls()}</div><div><div class="side-label">Your data</div>${exportButton()}<p class="privacy" style="margin-top:10px">Saved on this device. Export a copy for your records.</p></div></div>
+  </aside><main class="main"><div class="content">
+    <header class="top"><div><h1>${title}</h1><p class="subtitle">${subtitle}</p></div><div class="date-chip">${icon('calendar',17)}${format(new Date(),{weekday:'short',month:'short',day:'numeric'})}</div></header>
+    ${view!=='history'?`<section class="hero" aria-label="Weekly summary"><div class="hero-copy"><span class="eyebrow">Training overview</span><h2>Week at a glance</h2><div class="metrics"><div class="metric"><strong>${daysLogged}/7</strong><span>Days logged</span></div><div class="metric"><strong>${weekEntries.length}</strong><span>Exercises</span></div><div class="metric"><strong>${sets}</strong><span>Sets</span></div></div></div><div class="hero-art">${art()}</div></section>
+    <section><div class="section-head"><div><h2 style="font-size:clamp(24px,2.3vw,34px);font-weight:900;letter-spacing:-.055em">Training week</h2><p class="section-kicker">${weekLabel(start)}</p></div><div class="arrow-group"><button class="square" data-action="prev" aria-label="Previous week">${icon('left',18)}</button><button class="square" data-action="next" aria-label="Next week">${icon('right',18)}</button></div></div>
+    <div class="week-grid">${days.map((d,i)=>'<button class="day '+(d===selected?'selected ':'')+(d===today()?'today ':'')+(entriesOn(d).length?'logged':'')+'" data-date="'+d+'" aria-label="'+format(parseDate(d),{weekday:'long',month:'long',day:'numeric'})+(entriesOn(d).length?', logged':'')+'" aria-pressed="'+(d===selected)+'"><span class="weekday">'+format(parseDate(d),{weekday:'short'})+'</span><span class="number">'+parseDate(d).getDate()+'</span><span class="dot"></span></button>').join('')}</div></section>` : ''}
+    ${view==='daily'?dailySection():view==='weekly'?weeklySection(days):historySection()}
+    ${view==='daily'?'<button class="primary mobile-log" data-action="add">'+icon('plus',20)+' Log exercise</button>':''}
+    <div class="mobile-tools"><div>${unitControls()}</div>${exportButton()}</div>
+  </div></main></div>`;
+}
+function dailySection(){
+  const list=entriesOn(selected);
+  return `<section class="section"><div class="section-head"><div><h2>${selected===today()?"Today's log":format(parseDate(selected),{weekday:'long'})+"'s log"}</h2><p class="section-kicker">${format(parseDate(selected),{month:'long',day:'numeric',year:'numeric'})}</p></div><button class="primary" data-action="add">${icon('plus',19)} Log exercise</button></div>
+  <div class="log-card">${list.length?list.map(entryHTML).join(''):`<div class="empty"><div class="empty-icon">${icon('clipboard',31)}</div><div class="empty-copy"><h3>No exercises logged</h3><p>Tap “Log exercise” to add your first set.</p></div></div>`}</div></section>`;
+}
+function entryHTML(e,i){
+  const reps=e.sets.reduce((n,s)=>n+s.reps,0);
+  const details=e.sets.map(s=>s.reps+' × '+weightIn(s.weight,e.unit,data.unit)+' '+data.unit).join(' · ');
+  return `<article class="entry"><div class="entry-index">${i+1}</div><div class="entry-main"><h3>${escapeHTML(e.name)}</h3><p>${e.sets.length} ${e.sets.length===1?'set':'sets'} · ${reps} reps total</p><p>${details}</p></div><button class="text-btn" data-edit="${escapeHTML(e.id)}" aria-label="Edit ${escapeHTML(e.name)}">${icon('edit',17)}</button></article>`;
+}
+function weeklySection(days){
+  return `<section class="section"><div class="section-head"><h2>Daily breakdown</h2></div><div class="week-rows">${days.map(d=>{const list=entriesOn(d);return `<button class="week-row" data-open-date="${d}"><span>${format(parseDate(d),{weekday:'long',month:'short',day:'numeric'})}</span><span style="display:flex;align-items:center;gap:10px">${list.length} exercises ${icon('right',17)}</span></button>`}).join('')}</div></section>`;
+}
+function historySection(){
+  const dates=[...new Set(data.entries.map(e=>e.date))].sort().reverse();
+  return `<section class="section"><div class="section-head"><div><h2>Past workouts</h2><p class="section-kicker">${dates.length} days logged</p></div><button class="primary" data-action="export">${icon('download',18)} Export Excel</button></div>
+  ${dates.length?`<div class="history-list">${dates.map(d=>`<div class="history-day"><h3>${format(parseDate(d),{weekday:'long',month:'short',day:'numeric',year:'numeric'})}</h3>${entriesOn(d).map(entryHTML).join('')}</div>`).join('')}</div>`:`<div class="log-card empty"><div class="empty-icon">${icon('history',30)}</div><div class="empty-copy"><h3>No workout history yet</h3><p>Your logged exercises will appear here.</p></div></div>`}</section>`;
+}
+let editingId=null, draftSets=[];
+function openEntry(id=null){
+  const e=data.entries.find(item=>item.id===id);
+  editingId=e?e.id:null;
+  draftSets=e?e.sets.map(s=>({reps:s.reps,weight:weightIn(s.weight,e.unit,data.unit)})):[{reps:10,weight:0}];
+  const names=[...new Set(data.entries.map(item=>item.name))].sort();
+  dialog.innerHTML=`<form id="entry-form"><div class="dialog-head"><h2 id="dialog-title">${e?'Edit exercise':'Log exercise'}</h2><button type="button" class="square" data-dialog="close" aria-label="Close">${icon('close',18)}</button></div>
+  <div class="field"><label for="exercise-name">Exercise name</label><input id="exercise-name" name="name" maxlength="100" required placeholder="e.g. Bench press" list="exercise-names" value="${escapeHTML(e?e.name:'')}"><datalist id="exercise-names">${names.map(n=>'<option value="'+escapeHTML(n)+'"></option>').join('')}</datalist></div>
+  <div class="field"><label for="entry-date">Date</label><input type="date" id="entry-date" name="date" required value="${e?e.date:selected}"></div>
+  <div class="field"><label for="entry-unit">Weight unit</label><select id="entry-unit" name="unit"><option value="lb" ${data.unit==='lb'?'selected':''}>Pounds (lb)</option><option value="kg" ${data.unit==='kg'?'selected':''}>Kilograms (kg)</option></select></div>
+  <div class="set-header"><span>Set</span><span>Reps</span><span>Weight</span><span></span></div><div id="set-fields"></div>
+  <button type="button" class="add-set" data-dialog="add-set">+ Add set</button><p class="hint">Use 0 weight for bodyweight exercises.</p>
+  <div class="dialog-actions">${e?'<button type="button" class="text-btn danger" data-dialog="delete">Delete</button>':''}<button type="submit" class="primary">${e?'Save changes':'Save exercise'}</button></div></form>`;
+  renderSets(); dialog.showModal(); document.getElementById('exercise-name').focus();
+}
+function renderSets(){
+  document.getElementById('set-fields').innerHTML=draftSets.map((s,i)=>`<div class="set-row"><span>${i+1}</span><input aria-label="Set ${i+1} reps" name="reps" type="number" inputmode="numeric" min="1" max="10000" step="1" required value="${escapeHTML(s.reps)}"><input aria-label="Set ${i+1} weight" name="weight" type="number" inputmode="decimal" min="0" max="100000" step="any" required value="${escapeHTML(s.weight)}"><button type="button" class="remove-set" data-remove="${i}" aria-label="Remove set ${i+1}" ${draftSets.length===1?'disabled':''}>${icon('close',15)}</button></div>`).join('');
+}
+function readSets(){return [...dialog.querySelectorAll('.set-row')].map(row=>({reps:row.querySelector('[name=reps]').value,weight:row.querySelector('[name=weight]').value}))}
+let lastFormUnit='lb';
+function notify(message){const t=document.getElementById('toast');t.textContent=message;t.className='show';clearTimeout(notify.timer);notify.timer=setTimeout(()=>t.className='',3200)}
+function exportExcel(){
+  if(!data.entries.length){notify('Log an exercise before exporting.');return}
+  const blob=createWorkoutWorkbook(data.entries), url=URL.createObjectURL(blob), a=document.createElement('a');
+  a.href=url;a.download='RepLedger-workouts-'+today()+'.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);notify('Excel export ready.');
+}
+document.addEventListener('click',event=>{
+  const b=event.target.closest('button');if(!b)return;
+  if(b.dataset.view){view=b.dataset.view;render();return}
+  if(b.dataset.unit){data.unit=b.dataset.unit;save();render();return}
+  if(b.dataset.date){selected=b.dataset.date;if(view==='weekly')view='daily';render();return}
+  if(b.dataset.openDate){selected=b.dataset.openDate;weekStart=monday(parseDate(selected));view='daily';render();return}
+  if(b.dataset.edit){openEntry(b.dataset.edit);lastFormUnit=data.unit;return}
+  if(b.dataset.action==='add'){openEntry();lastFormUnit=data.unit;return}
+  if(b.dataset.action==='export'){exportExcel();return}
+  if(b.dataset.action==='prev'||b.dataset.action==='next'){
+    weekStart=addDays(weekStart,b.dataset.action==='prev'?-7:7);
+    const current=today();selected=dateKey(weekStart)<=current&&current<=dateKey(addDays(weekStart,6))?current:dateKey(weekStart);render();return
+  }
+  if(b.dataset.dialog==='close'){dialog.close();return}
+  if(b.dataset.dialog==='add-set'){draftSets=readSets();draftSets.push({...draftSets[draftSets.length-1]});renderSets();return}
+  if(b.dataset.remove!==undefined){draftSets=readSets();if(draftSets.length>1)draftSets.splice(Number(b.dataset.remove),1);renderSets();return}
+  if(b.dataset.dialog==='delete'){
+    if(!confirm('Delete this exercise from your workout log?'))return;
+    const previous=data.entries;data.entries=data.entries.filter(e=>e.id!==editingId);
+    if(!save()){data.entries=previous;return}
+    dialog.close();render();notify('Exercise deleted.');
+  }
+});
+dialog.addEventListener('change',event=>{
+  if(event.target.id==='entry-unit'){
+    const unit=event.target.value;
+    draftSets=readSets().map(s=>({...s,weight:s.weight===''?'':weightIn(Number(s.weight),lastFormUnit,unit)}));
+    lastFormUnit=unit;renderSets();
+  }
+});
+dialog.addEventListener('submit',event=>{
+  event.preventDefault();const form=event.target, f=new FormData(form), name=String(f.get('name')).trim();
+  if(!name){document.getElementById('exercise-name').focus();return}
+  const sets=readSets().map(s=>({reps:Number(s.reps),weight:Number(s.weight)}));
+  if(sets.some(s=>!Number.isInteger(s.reps)||s.reps<1||!Number.isFinite(s.weight)||s.weight<0))return;
+  const entry={id:editingId||((globalThis.crypto&&crypto.randomUUID)?crypto.randomUUID():Date.now()+'-'+Math.random()),name,date:String(f.get('date')),unit:String(f.get('unit')),sets};
+  const previous=data.entries;
+  data.entries=editingId?data.entries.map(e=>e.id===editingId?entry:e):[...data.entries,entry];
+  if(!save()){data.entries=previous;return}
+  selected=entry.date;weekStart=monday(parseDate(selected));view='daily';dialog.close();render();notify('Exercise saved.');
+});
+render();
+if('serviceWorker' in navigator && location.protocol!=='file:') window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));

@@ -1,0 +1,27 @@
+# RepLedger
+
+A mobile-friendly workout tracker for logging exercises, individual sets, reps, and weight in pounds or kilograms. Browse by week or review the full history.
+
+## Use
+
+Open the deployed site on your phone and tap **Log exercise**. Add sets as needed, then save. Use the unit selector to switch display units. Each saved set retains its original unit. Edit a workout using its pencil button.
+
+**Export Excel** downloads an `.xlsx` workbook containing one row per set, with date, exercise, set number, reps, weight, and unit. Export regularly to keep a long-term copy.
+
+Workout data is stored in the browser's local storage on the device where it was entered. It does not sync between devices. Clearing browser data can remove the log. Excel exports are snapshots and are not updated automatically. The installed web app can work offline after its first successful online visit.
+
+On iPhone, open the site in Safari, tap Share, then Add to Home Screen. On Android, use the browser's Install app or Add to Home screen option.
+
+## Run locally
+
+From this directory:
+
+```sh
+python3 -m http.server 8765
+```
+
+Visit http://localhost:8765. The app uses plain HTML, CSS, and JavaScript and has no build dependencies. Service workers require HTTPS or localhost.
+
+## Deploy
+
+Publish the repository root with GitHub Pages using the `main` branch. The app uses relative URLs and works under a repository path.

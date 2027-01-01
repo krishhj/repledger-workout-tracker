@@ -159,9 +159,10 @@ dialog.addEventListener('submit',event=>{
   const sets=readSets().map(s=>({reps:Number(s.reps),weight:Number(s.weight)}));
   if(sets.some(s=>!Number.isInteger(s.reps)||s.reps<1||!Number.isFinite(s.weight)||s.weight<0))return;
   const entry={id:editingId||((globalThis.crypto&&crypto.randomUUID)?crypto.randomUUID():Date.now()+'-'+Math.random()),name,date:String(f.get('date')),unit:String(f.get('unit')),sets};
-  const previous=data.entries;
+  const previous=data.entries, previousUnit=data.unit;
+  data.unit=entry.unit;
   data.entries=editingId?data.entries.map(e=>e.id===editingId?entry:e):[...data.entries,entry];
-  if(!save()){data.entries=previous;return}
+  if(!save()){data.entries=previous;data.unit=previousUnit;return}
   selected=entry.date;weekStart=monday(parseDate(selected));view='daily';dialog.close();render();notify('Exercise saved.');
 });
 // Optional local Excel file sync on browsers with the File System Access API.

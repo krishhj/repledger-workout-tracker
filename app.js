@@ -48,7 +48,7 @@ function weekLabel(start){
   const end=addDays(start,6);
   return format(start,{month:'short',day:'numeric'})+' – '+(start.getMonth()!==end.getMonth()?format(end,{month:'short',day:'numeric'}):String(end.getDate()))+', '+end.getFullYear();
 }
-let selected=today(), weekStart=monday(parseDate(selected)), view='daily';
+let selected=today(), weekStart=monday(parseDate(selected)), view=location.hash==='#plan'?'plan':'daily';
 const app=document.getElementById('app'), dialog=document.getElementById('entry-dialog');
 function weightIn(weight,from,to){return from===to?weight:Math.round((to==='kg'?weight/2.2046226218:weight*2.2046226218)*100)/100}
 function entriesOn(date){return data.entries.filter(e=>e.date===date)}
@@ -73,8 +73,8 @@ function render(){
   const daysLogged=new Set(weekEntries.map(e=>e.date)).size;
   const sets=weekEntries.reduce((n,e)=>n+(activityType(e)==='strength'?e.sets.length:0),0);
   const cardioMinutes=weekEntries.reduce((n,e)=>n+(activityType(e)==='strength'?0:e.durationSec/60),0);
-  const nav=[['daily','log','Daily log'],['weekly','calendar','Weekly view'],['history','history','History']];
-  const titles={daily:['Workout log','Track strength, cardio, and running as you train.'],weekly:['Weekly view','Review your training one day at a time.'],history:['Workout history','Review past sessions and export your workout log.']};
+  const nav=[['daily','log','Daily log'],['weekly','calendar','Weekly view'],['history','history','History'],['plan','clipboard','Plan']];
+  const titles={daily:['Workout log','Track strength, cardio, and running as you train.'],weekly:['Weekly view','Review your training one day at a time.'],history:['Workout history','Review past sessions and export your workout log.'],plan:['Training plan','Reference your weekly Push–Pull–Legs programme.']};
   const [title,subtitle]=titles[view];
   app.innerHTML=`<div class="shell"><aside class="sidebar">
     <div class="brand"><span class="brand-mark">${icon('mark',28)}</span>RepLedger</div>
@@ -82,10 +82,10 @@ function render(){
     <div class="side-bottom"><div><div class="side-label">Weight unit</div>${unitControls()}</div><div><div class="side-label">Your data</div>${exportButton()}<div class="sync-controls"></div><p class="privacy" style="margin-top:10px">Saved on this device. Export a copy for your records.</p></div></div>
   </aside><main class="main"><div class="content">
     <header class="top"><div><h1>${title}</h1><p class="subtitle">${subtitle}</p></div><div class="date-chip">${icon('calendar',17)}${format(new Date(),{weekday:'short',month:'short',day:'numeric'})}</div></header>
-    ${view!=='history'?`<section class="hero ${cardioMinutes?'has-cardio':''}" aria-label="Weekly summary"><div class="hero-copy"><span class="eyebrow">Training overview</span><h2>Week at a glance</h2><div class="metrics"><div class="metric"><strong>${daysLogged}/7</strong><span>Days logged</span></div><div class="metric"><strong>${weekEntries.length}</strong><span>Activities</span></div><div class="metric"><strong>${sets}</strong><span>Sets</span></div>${cardioMinutes?'<div class="metric"><strong>'+Math.round(cardioMinutes*10)/10+'</strong><span>Cardio min</span></div>':''}</div></div><div class="hero-art">${art()}</div></section>
+    ${(view==='daily'||view==='weekly')?`<section class="hero ${cardioMinutes?'has-cardio':''}" aria-label="Weekly summary"><div class="hero-copy"><span class="eyebrow">Training overview</span><h2>Week at a glance</h2><div class="metrics"><div class="metric"><strong>${daysLogged}/7</strong><span>Days logged</span></div><div class="metric"><strong>${weekEntries.length}</strong><span>Activities</span></div><div class="metric"><strong>${sets}</strong><span>Sets</span></div>${cardioMinutes?'<div class="metric"><strong>'+Math.round(cardioMinutes*10)/10+'</strong><span>Cardio min</span></div>':''}</div></div><div class="hero-art">${art()}</div></section>
     <section><div class="section-head"><div><h2 style="font-size:clamp(24px,2.3vw,34px);font-weight:900;letter-spacing:-.055em">Training week</h2><p class="section-kicker">${weekLabel(start)}</p></div><div class="arrow-group"><button class="square" data-action="prev" aria-label="Previous week">${icon('left',18)}</button><button class="square" data-action="next" aria-label="Next week">${icon('right',18)}</button></div></div>
     <div class="week-grid">${days.map((d,i)=>'<button class="day '+(d===selected?'selected ':'')+(d===today()?'today ':'')+(entriesOn(d).length?'logged':'')+'" data-date="'+d+'" aria-label="'+format(parseDate(d),{weekday:'long',month:'long',day:'numeric'})+(entriesOn(d).length?', logged':'')+'" aria-pressed="'+(d===selected)+'"><span class="weekday">'+format(parseDate(d),{weekday:'short'})+'</span><span class="number">'+parseDate(d).getDate()+'</span><span class="dot"></span></button>').join('')}</div></section>` : ''}
-    ${view==='daily'?dailySection():view==='weekly'?weeklySection(days):historySection()}
+    ${view==='daily'?dailySection():view==='weekly'?weeklySection(days):view==='plan'?planSection():historySection()}
     ${view==='daily'?'<button class="primary mobile-log" data-action="add">'+icon('plus',20)+' Log activity</button>':''}
     <div class="mobile-tools"><div>${unitControls()}</div>${exportButton()}</div><div class="mobile-sync sync-controls"></div>
   </div></main></div>`;
@@ -198,8 +198,9 @@ function exportExcel(){
 }
 document.addEventListener('click',event=>{
   const b=event.target.closest('button');if(!b)return;
+  if(b.dataset.planDay!==undefined){updatePlanDay(Number(b.dataset.planDay));return}
   if(b.dataset.sync){handleExcelSync(b.dataset.sync);return}
-  if(b.dataset.view){view=b.dataset.view;render();return}
+  if(b.dataset.view){view=b.dataset.view;history.replaceState(null,'',location.pathname+location.search+(view==='plan'?'#plan':''));render();window.scrollTo(0,0);return}
   if(b.dataset.unit){data.unit=b.dataset.unit;save();render();return}
   if(b.dataset.date){selected=b.dataset.date;if(view==='weekly')view='daily';render();return}
   if(b.dataset.openDate){selected=b.dataset.openDate;weekStart=monday(parseDate(selected));view='daily';render();return}

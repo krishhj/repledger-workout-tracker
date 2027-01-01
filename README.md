@@ -2,6 +2,10 @@
 
 A mobile-friendly workout tracker for strength, cardio, and running. Log strength sets, reps, and weight in pounds or kilograms, or log cardio and runs with duration and optional distance in kilometers or miles. Browse by week or review the full history.
 
+## Training plan
+
+Open **Plan** for the seven-day Push–Pull–Legs schedule, exercise sets and rep ranges, daily cardio, recovery guidance, and programme notes. The plan can also be opened directly with the site's `#plan` link.
+
 ## Use
 
 Open the deployed site on your phone and tap **Log activity** and select Strength, Cardio, or Running. Add sets for strength, or enter duration and optional distance for cardio and running, then save. Pace appears when distance is entered. Use the unit selector to switch display units. Each saved set retains its original unit. Edit a workout using its pencil button.

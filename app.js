@@ -1,6 +1,6 @@
 'use strict';
 const icons = {
-  mark:'<path d="M4 15h16M6 10v10M9 8v14M15 8v14M18 10v10" stroke-width="2.7"/>',
+  mark:'<g fill="#ffffff" stroke="none" transform="rotate(-35 12 12)"><rect x="4" y="10.5" width="16" height="3"/><rect x="5" y="7" width="3" height="10" rx="0.6"/><rect x="2.5" y="9" width="2.5" height="6" rx="0.5"/><rect x="16" y="7" width="3" height="10" rx="0.6"/><rect x="19" y="9" width="2.5" height="6" rx="0.5"/></g>',
   log:'<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M8 8h8M8 12h8M8 16h5"/>',
   calendar:'<rect x="3" y="5" width="18" height="16" rx="1"/><path d="M7 3v4m10-4v4M3 10h18M7 14h3m4 0h3m-10 3h3"/>',
   history:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-2v6l4 2"/>',
@@ -60,9 +60,9 @@ function art(){return `<svg viewBox="0 0 280 230" preserveAspectRatio="xMidYMid 
 <circle cx="141" cy="115" r="83" fill="#f8e34a" stroke="#171715" stroke-width="3"/>
 <g fill="none" stroke="#171715" stroke-width="3"><path d="m21 155 29-15m-20 28 32-17m-18 28 26-14M212 61l28-16m-20 26 34-19m-20 29 26-14"/></g>
 <g transform="translate(140 115) rotate(-31)" stroke="#171715" stroke-width="4" stroke-linejoin="round">
-<path d="M-84 -9H84V9H-84z" fill="#fffefa"/><path d="M-41 -9h82v18h-82z" fill="#171715"/>
+<path d="M-84 -9H84V9H-84z" fill="#fffefa"/><path d="M-41 -9h82v18h-82z" fill="#ffffff"/>
 <path d="M-76 -29h16v58h-16zM60 -29h16v58H60z" fill="#fffefa"/>
-<path d="M-61 -39h20v78h-20zM41 -39h20v78H41z" fill="#ff9e8c"/>
+<path d="M-61 -39h20v78h-20zM41 -39h20v78H41z" fill="#ffffff"/>
 <path d="M-57 -35v70m104-70v70" fill="none" stroke-width="2"/>
 <path d="M-89 -5h13v10h-13zM76 -5h13v10H76z" fill="#171715"/>
 </g><path d="m22 25 4 8 8 4-8 4-4 8-4-8-8-4 8-4z" fill="#fffefa" stroke="#171715" stroke-width="2"/>

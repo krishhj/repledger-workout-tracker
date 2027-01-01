@@ -88,3 +88,5 @@
  .plan-days button{padding:6px 1px;gap:2px}
  .plan-days button span{font-size:12px}.plan-days button small{font-size:9px}
 }
+
+.brand-mark{background:var(--ink);color:#fff;box-shadow:3px 3px 0 var(--yellow)}

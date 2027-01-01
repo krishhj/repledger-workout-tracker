@@ -1,7 +1,7 @@
-const CACHE = 'repledger-v5';
-const ASSETS = ['./', './index.html', './styles.css', './app.js', './plan.js', './excel-v3.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
+const CACHE = 'repledger-v6';
+const ASSETS = ['./', './index.html', './styles.css', './app.js', './plan.js', './excel-v3.js', './manifest-white.webmanifest', './icon-white.svg', './icon-white-192.png', './icon-white-512.png'];
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS.map(asset => new Request(asset, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('repledger-') && key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim()));

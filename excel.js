@@ -28,9 +28,11 @@
     return new Blob([...parts,...central,end],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   }
   function createWorkoutWorkbook(entries) {
-    const rows=[['Date','Exercise','Set','Reps','Weight','Unit']];
+    const rows=[['Date','Activity','Set','Reps','Weight','Unit','Type','Duration (min)','Distance','Distance unit']];
     for(const e of [...entries].sort((a,b)=>a.date.localeCompare(b.date))) {
-      e.sets.forEach((s,i)=>rows.push([e.date,e.name,i+1,s.reps,s.weight,e.unit]));
+      const type=e.type==='cardio'||e.type==='running'?e.type:'strength';
+      if(type==='strength')e.sets.forEach((s,i)=>rows.push([e.date,e.name,i+1,s.reps,s.weight,e.unit,type,'','','']));
+      else rows.push([e.date,e.name,'','','','',type,Math.round(e.durationSec/60*10000)/10000,e.distance??'',e.distance?e.distanceUnit:'']);
     }
     const sheet=rows.map((row,i)=>'<row r="'+(i+1)+'">'+row.map((v,j)=>{
       const ref=String.fromCharCode(65+j)+(i+1);
@@ -42,7 +44,7 @@
       '_rels/.rels':'<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
       'xl/workbook.xml':'<?xml version="1.0"?><workbook xmlns="'+ns+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Workout log" sheetId="1" r:id="rId1"/></sheets></workbook>',
       'xl/_rels/workbook.xml.rels':'<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
-      'xl/worksheets/sheet1.xml':'<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="'+ns+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="15" customWidth="1"/><col min="2" max="2" width="28" customWidth="1"/><col min="3" max="6" width="12" customWidth="1"/></cols><sheetData>'+sheet+'</sheetData><autoFilter ref="A1:F'+rows.length+'"/></worksheet>'
+      'xl/worksheets/sheet1.xml':'<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="'+ns+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="15" customWidth="1"/><col min="2" max="2" width="28" customWidth="1"/><col min="3" max="7" width="12" customWidth="1"/><col min="8" max="10" width="17" customWidth="1"/></cols><sheetData>'+sheet+'</sheetData><autoFilter ref="A1:J'+rows.length+'"/></worksheet>'
     });
   }
   globalThis.createWorkoutWorkbook=createWorkoutWorkbook;

@@ -1,12 +1,12 @@
 # RepLedger
 
-A mobile-friendly workout tracker for logging exercises, individual sets, reps, and weight in pounds or kilograms. Browse by week or review the full history.
+A mobile-friendly workout tracker for strength, cardio, and running. Log strength sets, reps, and weight in pounds or kilograms, or log cardio and runs with duration and optional distance in kilometers or miles. Browse by week or review the full history.
 
 ## Use
 
-Open the deployed site on your phone and tap **Log exercise**. Add sets as needed, then save. Use the unit selector to switch display units. Each saved set retains its original unit. Edit a workout using its pencil button.
+Open the deployed site on your phone and tap **Log activity** and select Strength, Cardio, or Running. Add sets for strength, or enter duration and optional distance for cardio and running, then save. Pace appears when distance is entered. Use the unit selector to switch display units. Each saved set retains its original unit. Edit a workout using its pencil button.
 
-**Export Excel** downloads an `.xlsx` workbook containing one row per set, with date, exercise, set number, reps, weight, and unit. Export regularly to keep a long-term copy.
+**Export Excel** downloads an `.xlsx` workbook containing one row per strength set or cardio/running activity, with date, activity, type, sets, reps, weight, duration, and distance as applicable. Export regularly to keep a long-term copy.
 
 Workout data is stored in the browser's local storage on the device where it was entered. It does not sync between devices. Clearing browser data can remove the log. Excel exports are snapshots. On browsers that support the File System Access API, choose **Sync Excel file** to create a workbook that updates when you save or edit a workout. You may need to reconnect the file after reopening the app. On phones and other unsupported browsers, use **Export Excel** to download a fresh copy. The installed web app can work offline after its first successful online visit.
 

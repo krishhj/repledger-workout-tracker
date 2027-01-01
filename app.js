@@ -15,11 +15,23 @@ const icons = {
 function icon(name,size=22){return '<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter">'+icons[name]+'</svg>'}
 const escapeHTML = s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const storageKey='repledger-data-v1';
+function activityType(e){return e.type==='cardio'||e.type==='running'?e.type:'strength'}
+function validEntry(e){
+  if(!e || typeof e.id!=='string' || typeof e.name!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(e.date))return false;
+  if(activityType(e)!=='strength')return Number.isFinite(e.durationSec)&&e.durationSec>0 &&
+    (e.distance==null || (Number.isFinite(e.distance)&&e.distance>0&&['km','mi'].includes(e.distanceUnit)));
+  return ['lb','kg'].includes(e.unit) && Array.isArray(e.sets) && e.sets.length &&
+    e.sets.every(s=>Number.isFinite(s.reps)&&s.reps>0&&Number.isFinite(s.weight)&&s.weight>=0);
+}
 function readData(){
   try {
     const data=JSON.parse(localStorage.getItem(storageKey)||'{}');
-    return {unit:data.unit==='kg'?'kg':'lb',entries:Array.isArray(data.entries)?data.entries.filter(e=>e && typeof e.id==='string' && typeof e.name==='string' && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && ['lb','kg'].includes(e.unit) && Array.isArray(e.sets) && e.sets.length && e.sets.every(s=>Number.isFinite(s.reps)&&s.reps>0&&Number.isFinite(s.weight)&&s.weight>=0)):[]};
-  } catch {return {unit:'lb',entries:[]}}
+    return {
+      unit:data.unit==='kg'?'kg':'lb',
+      distanceUnit:data.distanceUnit==='mi'?'mi':'km',
+      entries:Array.isArray(data.entries)?data.entries.filter(validEntry):[]
+    };
+  } catch {return {unit:'lb',distanceUnit:'km',entries:[]}}
 }
 let data=readData();
 function save(){
@@ -59,9 +71,10 @@ function render(){
   const start=weekStart, days=Array.from({length:7},(_,i)=>dateKey(addDays(start,i)));
   const weekEntries=data.entries.filter(e=>days.includes(e.date));
   const daysLogged=new Set(weekEntries.map(e=>e.date)).size;
-  const sets=weekEntries.reduce((n,e)=>n+e.sets.length,0);
+  const sets=weekEntries.reduce((n,e)=>n+(activityType(e)==='strength'?e.sets.length:0),0);
+  const cardioMinutes=weekEntries.reduce((n,e)=>n+(activityType(e)==='strength'?0:e.durationSec/60),0);
   const nav=[['daily','log','Daily log'],['weekly','calendar','Weekly view'],['history','history','History']];
-  const titles={daily:['Workout log','Track your sets, reps, and weight as you train.'],weekly:['Weekly view','Review your training one day at a time.'],history:['Workout history','Review past sessions and export your workout log.']};
+  const titles={daily:['Workout log','Track strength, cardio, and running as you train.'],weekly:['Weekly view','Review your training one day at a time.'],history:['Workout history','Review past sessions and export your workout log.']};
   const [title,subtitle]=titles[view];
   app.innerHTML=`<div class="shell"><aside class="sidebar">
     <div class="brand"><span class="brand-mark">${icon('mark',28)}</span>RepLedger</div>
@@ -69,53 +82,114 @@ function render(){
     <div class="side-bottom"><div><div class="side-label">Weight unit</div>${unitControls()}</div><div><div class="side-label">Your data</div>${exportButton()}<div class="sync-controls"></div><p class="privacy" style="margin-top:10px">Saved on this device. Export a copy for your records.</p></div></div>
   </aside><main class="main"><div class="content">
     <header class="top"><div><h1>${title}</h1><p class="subtitle">${subtitle}</p></div><div class="date-chip">${icon('calendar',17)}${format(new Date(),{weekday:'short',month:'short',day:'numeric'})}</div></header>
-    ${view!=='history'?`<section class="hero" aria-label="Weekly summary"><div class="hero-copy"><span class="eyebrow">Training overview</span><h2>Week at a glance</h2><div class="metrics"><div class="metric"><strong>${daysLogged}/7</strong><span>Days logged</span></div><div class="metric"><strong>${weekEntries.length}</strong><span>Exercises</span></div><div class="metric"><strong>${sets}</strong><span>Sets</span></div></div></div><div class="hero-art">${art()}</div></section>
+    ${view!=='history'?`<section class="hero ${cardioMinutes?'has-cardio':''}" aria-label="Weekly summary"><div class="hero-copy"><span class="eyebrow">Training overview</span><h2>Week at a glance</h2><div class="metrics"><div class="metric"><strong>${daysLogged}/7</strong><span>Days logged</span></div><div class="metric"><strong>${weekEntries.length}</strong><span>Activities</span></div><div class="metric"><strong>${sets}</strong><span>Sets</span></div>${cardioMinutes?'<div class="metric"><strong>'+Math.round(cardioMinutes*10)/10+'</strong><span>Cardio min</span></div>':''}</div></div><div class="hero-art">${art()}</div></section>
     <section><div class="section-head"><div><h2 style="font-size:clamp(24px,2.3vw,34px);font-weight:900;letter-spacing:-.055em">Training week</h2><p class="section-kicker">${weekLabel(start)}</p></div><div class="arrow-group"><button class="square" data-action="prev" aria-label="Previous week">${icon('left',18)}</button><button class="square" data-action="next" aria-label="Next week">${icon('right',18)}</button></div></div>
     <div class="week-grid">${days.map((d,i)=>'<button class="day '+(d===selected?'selected ':'')+(d===today()?'today ':'')+(entriesOn(d).length?'logged':'')+'" data-date="'+d+'" aria-label="'+format(parseDate(d),{weekday:'long',month:'long',day:'numeric'})+(entriesOn(d).length?', logged':'')+'" aria-pressed="'+(d===selected)+'"><span class="weekday">'+format(parseDate(d),{weekday:'short'})+'</span><span class="number">'+parseDate(d).getDate()+'</span><span class="dot"></span></button>').join('')}</div></section>` : ''}
     ${view==='daily'?dailySection():view==='weekly'?weeklySection(days):historySection()}
-    ${view==='daily'?'<button class="primary mobile-log" data-action="add">'+icon('plus',20)+' Log exercise</button>':''}
+    ${view==='daily'?'<button class="primary mobile-log" data-action="add">'+icon('plus',20)+' Log activity</button>':''}
     <div class="mobile-tools"><div>${unitControls()}</div>${exportButton()}</div><div class="mobile-sync sync-controls"></div>
   </div></main></div>`;
   renderSyncControls();
 }
 function dailySection(){
   const list=entriesOn(selected);
-  return `<section class="section"><div class="section-head"><div><h2>${selected===today()?"Today's log":format(parseDate(selected),{weekday:'long'})+"'s log"}</h2><p class="section-kicker">${format(parseDate(selected),{month:'long',day:'numeric',year:'numeric'})}</p></div><button class="primary" data-action="add">${icon('plus',19)} Log exercise</button></div>
-  <div class="log-card">${list.length?list.map(entryHTML).join(''):`<div class="empty"><div class="empty-icon">${icon('clipboard',31)}</div><div class="empty-copy"><h3>No exercises logged</h3><p>Tap “Log exercise” to add your first set.</p></div></div>`}</div></section>`;
+  return `<section class="section"><div class="section-head"><div><h2>${selected===today()?"Today's log":format(parseDate(selected),{weekday:'long'})+"'s log"}</h2><p class="section-kicker">${format(parseDate(selected),{month:'long',day:'numeric',year:'numeric'})}</p></div><button class="primary" data-action="add">${icon('plus',19)} Log activity</button></div>
+  <div class="log-card">${list.length?list.map(entryHTML).join(''):`<div class="empty"><div class="empty-icon">${icon('clipboard',31)}</div><div class="empty-copy"><h3>No activities logged</h3><p>Tap “Log activity” to add your first activity.</p></div></div>`}</div></section>`;
+}
+function durationLabel(seconds){
+  const total=Math.round(seconds), h=Math.floor(total/3600), m=Math.floor(total%3600/60), s=total%60;
+  return (h?h+'h ':'')+(m||h?m+'m ':'')+s+'s';
+}
+function paceLabel(seconds,distance,unit){
+  const per=Math.round(seconds/distance);
+  return Math.floor(per/60)+':'+String(per%60).padStart(2,'0')+' /'+unit;
 }
 function entryHTML(e,i){
-  const reps=e.sets.reduce((n,s)=>n+s.reps,0);
-  const details=e.sets.map(s=>s.reps+' × '+weightIn(s.weight,e.unit,data.unit)+' '+data.unit).join(' · ');
-  return `<article class="entry"><div class="entry-index">${i+1}</div><div class="entry-main"><h3>${escapeHTML(e.name)}</h3><p>${e.sets.length} ${e.sets.length===1?'set':'sets'} · ${reps} reps total</p><p>${details}</p></div><button class="text-btn" data-edit="${escapeHTML(e.id)}" aria-label="Edit ${escapeHTML(e.name)}">${icon('edit',17)}</button></article>`;
+  const type=activityType(e);
+  let summary,details;
+  if(type==='strength'){
+    const reps=e.sets.reduce((n,s)=>n+s.reps,0);
+    summary=e.sets.length+' '+(e.sets.length===1?'set':'sets')+' · '+reps+' reps total';
+    details=e.sets.map(s=>s.reps+' × '+weightIn(s.weight,e.unit,data.unit)+' '+data.unit).join(' · ');
+  }else{
+    summary=durationLabel(e.durationSec)+(e.distance?' · '+e.distance+' '+e.distanceUnit:'');
+    details=e.distance?'Pace '+paceLabel(e.durationSec,e.distance,e.distanceUnit):'';
+  }
+  return '<article class="entry"><div class="entry-index">'+(i+1)+'</div><div class="entry-main"><h3>'+escapeHTML(e.name)+'</h3><span class="activity-tag '+type+'">'+type+'</span><p>'+summary+'</p>'+(details?'<p>'+details+'</p>':'')+'</div><button class="text-btn" data-edit="'+escapeHTML(e.id)+'" aria-label="Edit '+escapeHTML(e.name)+'">'+icon('edit',17)+'</button></article>';
 }
 function weeklySection(days){
-  return `<section class="section"><div class="section-head"><h2>Daily breakdown</h2></div><div class="week-rows">${days.map(d=>{const list=entriesOn(d);return `<button class="week-row" data-open-date="${d}"><span>${format(parseDate(d),{weekday:'long',month:'short',day:'numeric'})}</span><span style="display:flex;align-items:center;gap:10px">${list.length} exercises ${icon('right',17)}</span></button>`}).join('')}</div></section>`;
+  return `<section class="section"><div class="section-head"><h2>Daily breakdown</h2></div><div class="week-rows">${days.map(d=>{const list=entriesOn(d);return `<button class="week-row" data-open-date="${d}"><span>${format(parseDate(d),{weekday:'long',month:'short',day:'numeric'})}</span><span style="display:flex;align-items:center;gap:10px">${list.length} activities ${icon('right',17)}</span></button>`}).join('')}</div></section>`;
 }
 function historySection(){
   const dates=[...new Set(data.entries.map(e=>e.date))].sort().reverse();
   return `<section class="section"><div class="section-head"><div><h2>Past workouts</h2><p class="section-kicker">${dates.length} days logged</p></div><button class="primary" data-action="export">${icon('download',18)} Export Excel</button></div>
-  ${dates.length?`<div class="history-list">${dates.map(d=>`<div class="history-day"><h3>${format(parseDate(d),{weekday:'long',month:'short',day:'numeric',year:'numeric'})}</h3>${entriesOn(d).map(entryHTML).join('')}</div>`).join('')}</div>`:`<div class="log-card empty"><div class="empty-icon">${icon('history',30)}</div><div class="empty-copy"><h3>No workout history yet</h3><p>Your logged exercises will appear here.</p></div></div>`}</section>`;
+  ${dates.length?`<div class="history-list">${dates.map(d=>`<div class="history-day"><h3>${format(parseDate(d),{weekday:'long',month:'short',day:'numeric',year:'numeric'})}</h3>${entriesOn(d).map(entryHTML).join('')}</div>`).join('')}</div>`:`<div class="log-card empty"><div class="empty-icon">${icon('history',30)}</div><div class="empty-copy"><h3>No workout history yet</h3><p>Your logged activities will appear here.</p></div></div>`}</section>`;
 }
-let editingId=null, draftSets=[];
+let editingId=null, draftSets=[], draftType='strength', draftEndurance={}, lastFormUnit='lb', lastDistanceUnit='km';
 function openEntry(id=null){
   const e=data.entries.find(item=>item.id===id);
   editingId=e?e.id:null;
-  draftSets=e?e.sets.map(s=>({reps:s.reps,weight:weightIn(s.weight,e.unit,data.unit)})):[{reps:10,weight:0}];
+  draftType=e?activityType(e):'strength';
+  lastFormUnit=data.unit;
+  draftSets=e&&draftType==='strength'?e.sets.map(s=>({reps:s.reps,weight:weightIn(s.weight,e.unit,data.unit)})):[{reps:10,weight:0}];
+  const duration=e&&draftType!=='strength'?e.durationSec:0;
+  draftEndurance={minutes:duration?Math.floor(duration/60):20,seconds:duration?duration%60:0,
+    distance:e&&draftType!=='strength'&&e.distance?e.distance:'',distanceUnit:e&&e.distanceUnit?e.distanceUnit:data.distanceUnit};
   const names=[...new Set(data.entries.map(item=>item.name))].sort();
-  dialog.innerHTML=`<form id="entry-form"><div class="dialog-head"><h2 id="dialog-title">${e?'Edit exercise':'Log exercise'}</h2><button type="button" class="square" data-dialog="close" aria-label="Close">${icon('close',18)}</button></div>
-  <div class="field"><label for="exercise-name">Exercise name</label><input id="exercise-name" name="name" maxlength="100" required placeholder="e.g. Bench press" list="exercise-names" value="${escapeHTML(e?e.name:'')}"><datalist id="exercise-names">${names.map(n=>'<option value="'+escapeHTML(n)+'"></option>').join('')}</datalist></div>
-  <div class="field"><label for="entry-date">Date</label><input type="date" id="entry-date" name="date" required value="${e?e.date:selected}"></div>
-  <div class="field"><label for="entry-unit">Weight unit</label><select id="entry-unit" name="unit"><option value="lb" ${data.unit==='lb'?'selected':''}>Pounds (lb)</option><option value="kg" ${data.unit==='kg'?'selected':''}>Kilograms (kg)</option></select></div>
-  <div class="set-header"><span>Set</span><span>Reps</span><span>Weight</span><span></span></div><div id="set-fields"></div>
-  <button type="button" class="add-set" data-dialog="add-set">+ Add set</button><p class="hint">Use 0 weight for bodyweight exercises.</p>
-  <div class="dialog-actions">${e?'<button type="button" class="text-btn danger" data-dialog="delete">Delete</button>':''}<button type="submit" class="primary">${e?'Save changes':'Save exercise'}</button></div></form>`;
-  renderSets(); dialog.showModal(); document.getElementById('exercise-name').focus();
+  dialog.innerHTML='<form id="entry-form"><div class="dialog-head"><h2 id="dialog-title">'+(e?'Edit activity':'Log activity')+'</h2><button type="button" class="square" data-dialog="close" aria-label="Close">'+icon('close',18)+'</button></div>'+
+    '<fieldset class="type-picker"><legend>Activity type</legend><div class="type-options">'+
+    [['strength','Strength'],['cardio','Cardio'],['running','Running']].map(([type,label])=>'<label><input type="radio" name="activityType" value="'+type+'" '+(draftType===type?'checked':'')+'><span>'+label+'</span></label>').join('')+'</div></fieldset>'+
+    '<div class="field"><label for="exercise-name">Activity name</label><input id="exercise-name" name="name" maxlength="100" required placeholder="e.g. Bench press" list="exercise-names" value="'+escapeHTML(e?e.name:'')+'"><datalist id="exercise-names">'+names.map(n=>'<option value="'+escapeHTML(n)+'"></option>').join('')+'</datalist></div>'+
+    '<div class="field"><label for="entry-date">Date</label><input type="date" id="entry-date" name="date" required value="'+(e?e.date:selected)+'"></div>'+
+    '<div id="activity-fields"></div><div class="dialog-actions">'+(e?'<button type="button" class="text-btn danger" data-dialog="delete">Delete</button>':'')+
+    '<button type="submit" class="primary">'+(e?'Save changes':'Save activity')+'</button></div></form>';
+  renderActivityFields();dialog.showModal();document.getElementById('exercise-name').focus();
+}
+function renderActivityFields(){
+  const fields=document.getElementById('activity-fields');
+  const name=document.getElementById('exercise-name');
+  name.placeholder=draftType==='strength'?'e.g. Bench press':draftType==='running'?'e.g. Morning run':'e.g. Cycling or elliptical';
+  if(draftType==='strength'){
+    fields.innerHTML='<div class="field"><label for="entry-unit">Weight unit</label><select id="entry-unit" name="unit"><option value="lb" '+(lastFormUnit==='lb'?'selected':'')+'>Pounds (lb)</option><option value="kg" '+(lastFormUnit==='kg'?'selected':'')+'>Kilograms (kg)</option></select></div>'+
+      '<div class="set-header"><span>Set</span><span>Reps</span><span>Weight</span><span></span></div><div id="set-fields"></div>'+
+      '<button type="button" class="add-set" data-dialog="add-set">+ Add set</button><p class="hint">Use 0 weight for bodyweight activities.</p>';
+    renderSets();
+  }else{
+    const d=draftEndurance;
+    lastDistanceUnit=d.distanceUnit;
+    fields.innerHTML='<div class="field"><span class="form-label">Duration</span><div class="paired-fields">'+
+      '<label>Minutes<input name="minutes" type="number" inputmode="numeric" min="0" max="100000" step="1" required value="'+escapeHTML(d.minutes)+'"></label>'+
+      '<label>Seconds<input name="seconds" type="number" inputmode="numeric" min="0" max="59" step="1" required value="'+escapeHTML(d.seconds)+'"></label></div></div>'+
+      '<div class="field"><label for="distance">Distance (optional)</label><div class="paired-fields distance-fields">'+
+      '<input id="distance" name="distance" type="number" inputmode="decimal" min="0.001" max="100000" step="any" placeholder="e.g. 5" value="'+escapeHTML(d.distance)+'">'+
+      '<select name="distanceUnit" aria-label="Distance unit"><option value="km" '+(d.distanceUnit==='km'?'selected':'')+'>Kilometers (km)</option><option value="mi" '+(d.distanceUnit==='mi'?'selected':'')+'>Miles (mi)</option></select></div></div>'+
+      '<p class="hint" id="pace-preview" aria-live="polite">Add distance to see your average pace.</p>';
+    updatePacePreview();
+  }
+}
+function updatePacePreview(){
+  const preview=document.getElementById('pace-preview');
+  if(!preview)return;
+  const form=document.getElementById('entry-form'), f=new FormData(form);
+  const seconds=Number(f.get('minutes'))*60+Number(f.get('seconds')), distance=Number(f.get('distance'));
+  preview.textContent=seconds>0&&distance>0?'Average pace: '+paceLabel(seconds,distance,String(f.get('distanceUnit'))):'Add distance to see your average pace.';
+}
+function captureActivityFields(){
+  if(draftType==='strength'){
+    draftSets=readSets();
+    lastFormUnit=document.getElementById('entry-unit').value;
+  }else{
+    const f=new FormData(document.getElementById('entry-form'));
+    draftEndurance={minutes:f.get('minutes'),seconds:f.get('seconds'),distance:f.get('distance'),distanceUnit:f.get('distanceUnit')};
+  }
 }
 function renderSets(){
-  document.getElementById('set-fields').innerHTML=draftSets.map((s,i)=>`<div class="set-row"><span>${i+1}</span><input aria-label="Set ${i+1} reps" name="reps" type="number" inputmode="numeric" min="1" max="10000" step="1" required value="${escapeHTML(s.reps)}"><input aria-label="Set ${i+1} weight" name="weight" type="number" inputmode="decimal" min="0" max="100000" step="any" required value="${escapeHTML(s.weight)}"><button type="button" class="remove-set" data-remove="${i}" aria-label="Remove set ${i+1}" ${draftSets.length===1?'disabled':''}>${icon('close',15)}</button></div>`).join('');
+  document.getElementById('set-fields').innerHTML=draftSets.map((s,i)=>'<div class="set-row"><span>'+(i+1)+'</span>'+
+    '<input aria-label="Set '+(i+1)+' reps" name="reps" type="number" inputmode="numeric" min="1" max="10000" step="1" required value="'+escapeHTML(s.reps)+'">'+
+    '<input aria-label="Set '+(i+1)+' weight" name="weight" type="number" inputmode="decimal" min="0" max="100000" step="any" required value="'+escapeHTML(s.weight)+'">'+
+    '<button type="button" class="remove-set" data-remove="'+i+'" aria-label="Remove set '+(i+1)+'" '+(draftSets.length===1?'disabled':'')+'>'+icon('close',15)+'</button></div>').join('');
 }
 function readSets(){return [...dialog.querySelectorAll('.set-row')].map(row=>({reps:row.querySelector('[name=reps]').value,weight:row.querySelector('[name=weight]').value}))}
-let lastFormUnit='lb';
 function notify(message){const t=document.getElementById('toast');t.textContent=message;t.className='show';clearTimeout(notify.timer);notify.timer=setTimeout(()=>t.className='',3200)}
 function exportExcel(){
   if(!data.entries.length){notify('Log an exercise before exporting.');return}
@@ -140,30 +214,57 @@ document.addEventListener('click',event=>{
   if(b.dataset.dialog==='add-set'){draftSets=readSets();draftSets.push({...draftSets[draftSets.length-1]});renderSets();return}
   if(b.dataset.remove!==undefined){draftSets=readSets();if(draftSets.length>1)draftSets.splice(Number(b.dataset.remove),1);renderSets();return}
   if(b.dataset.dialog==='delete'){
-    if(!confirm('Delete this exercise from your workout log?'))return;
+    if(!confirm('Delete this activity from your workout log?'))return;
     const previous=data.entries;data.entries=data.entries.filter(e=>e.id!==editingId);
     if(!save()){data.entries=previous;return}
-    dialog.close();render();notify('Exercise deleted.');
+    dialog.close();render();notify('Activity deleted.');
   }
 });
 dialog.addEventListener('change',event=>{
-  if(event.target.id==='entry-unit'){
-    const unit=event.target.value;
+  const target=event.target;
+  if(target.name==='activityType'){
+    captureActivityFields();
+    const name=document.getElementById('exercise-name');
+    if(draftType==='running' && name.value==='Running')name.value='';
+    draftType=target.value;
+    if(draftType==='running' && !name.value.trim())name.value='Running';
+    renderActivityFields();
+  }else if(target.id==='entry-unit'){
+    const unit=target.value;
     draftSets=readSets().map(s=>({...s,weight:s.weight===''?'':weightIn(Number(s.weight),lastFormUnit,unit)}));
     lastFormUnit=unit;renderSets();
+  }else if(target.name==='distanceUnit'){
+    const input=document.getElementById('distance'), unit=target.value;
+    if(input.value!=='' && unit!==lastDistanceUnit){
+      const converted=unit==='km'?Number(input.value)*1.609344:Number(input.value)/1.609344;
+      input.value=String(Math.round(converted*1000)/1000);
+    }
+    lastDistanceUnit=unit;updatePacePreview();
   }
 });
+dialog.addEventListener('input',updatePacePreview);
 dialog.addEventListener('submit',event=>{
-  event.preventDefault();const form=event.target, f=new FormData(form), name=String(f.get('name')).trim();
+  event.preventDefault();
+  const f=new FormData(event.target), name=String(f.get('name')).trim(), type=String(f.get('activityType'));
   if(!name){document.getElementById('exercise-name').focus();return}
-  const sets=readSets().map(s=>({reps:Number(s.reps),weight:Number(s.weight)}));
-  if(sets.some(s=>!Number.isInteger(s.reps)||s.reps<1||!Number.isFinite(s.weight)||s.weight<0))return;
-  const entry={id:editingId||((globalThis.crypto&&crypto.randomUUID)?crypto.randomUUID():Date.now()+'-'+Math.random()),name,date:String(f.get('date')),unit:String(f.get('unit')),sets};
-  const previous=data.entries, previousUnit=data.unit;
-  data.unit=entry.unit;
+  const entry={id:editingId||((globalThis.crypto&&crypto.randomUUID)?crypto.randomUUID():Date.now()+'-'+Math.random()),
+    name,date:String(f.get('date')),type};
+  if(type==='strength'){
+    const sets=readSets().map(s=>({reps:Number(s.reps),weight:Number(s.weight)}));
+    if(sets.some(s=>!Number.isInteger(s.reps)||s.reps<1||!Number.isFinite(s.weight)||s.weight<0))return;
+    entry.unit=String(f.get('unit'));entry.sets=sets;
+  }else{
+    entry.durationSec=Number(f.get('minutes'))*60+Number(f.get('seconds'));
+    if(entry.durationSec<=0){notify('Enter a duration greater than zero.');event.target.elements.minutes.focus();return}
+    entry.distance=f.get('distance')===''?null:Number(f.get('distance'));
+    entry.distanceUnit=String(f.get('distanceUnit'));
+  }
+  const previous=data.entries, previousUnit=data.unit, previousDistanceUnit=data.distanceUnit;
+  if(type==='strength')data.unit=entry.unit;
+  else data.distanceUnit=entry.distanceUnit;
   data.entries=editingId?data.entries.map(e=>e.id===editingId?entry:e):[...data.entries,entry];
-  if(!save()){data.entries=previous;data.unit=previousUnit;return}
-  selected=entry.date;weekStart=monday(parseDate(selected));view='daily';dialog.close();render();notify('Exercise saved.');
+  if(!save()){data.entries=previous;data.unit=previousUnit;data.distanceUnit=previousDistanceUnit;return}
+  selected=entry.date;weekStart=monday(parseDate(selected));view='daily';dialog.close();render();notify('Activity saved.');
 });
 // Optional local Excel file sync on browsers with the File System Access API.
 const canSyncExcel=typeof window.showSaveFilePicker==='function' && 'indexedDB' in window;

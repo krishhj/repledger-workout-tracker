@@ -8,7 +8,7 @@ Open the deployed site on your phone and tap **Log exercise**. Add sets as neede
 
 **Export Excel** downloads an `.xlsx` workbook containing one row per set, with date, exercise, set number, reps, weight, and unit. Export regularly to keep a long-term copy.
 
-Workout data is stored in the browser's local storage on the device where it was entered. It does not sync between devices. Clearing browser data can remove the log. Excel exports are snapshots and are not updated automatically. The installed web app can work offline after its first successful online visit.
+Workout data is stored in the browser's local storage on the device where it was entered. It does not sync between devices. Clearing browser data can remove the log. Excel exports are snapshots. On browsers that support the File System Access API, choose **Sync Excel file** to create a workbook that updates when you save or edit a workout. You may need to reconnect the file after reopening the app. On phones and other unsupported browsers, use **Export Excel** to download a fresh copy. The installed web app can work offline after its first successful online visit.
 
 On iPhone, open the site in Safari, tap Share, then Add to Home Screen. On Android, use the browser's Install app or Add to Home screen option.
 

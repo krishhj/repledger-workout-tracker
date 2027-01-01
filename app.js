@@ -23,7 +23,7 @@ function readData(){
 }
 let data=readData();
 function save(){
-  try {localStorage.setItem(storageKey,JSON.stringify(data));return true}
+  try {localStorage.setItem(storageKey,JSON.stringify(data));queueExcelSync();return true}
   catch {notify('Storage is unavailable. Export to keep your entries.');return false}
 }
 function dateKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
@@ -34,7 +34,7 @@ function today(){return dateKey(new Date())}
 function format(d,options){return new Intl.DateTimeFormat('en-US',options).format(d)}
 function weekLabel(start){
   const end=addDays(start,6);
-  return format(start,{month:'short',day:'numeric'})+' – '+format(end,{...(start.getMonth()!==end.getMonth()?{month:'short'}:{}),day:'numeric',year:'numeric'});
+  return format(start,{month:'short',day:'numeric'})+' – '+(start.getMonth()!==end.getMonth()?format(end,{month:'short',day:'numeric'}):String(end.getDate()))+', '+end.getFullYear();
 }
 let selected=today(), weekStart=monday(parseDate(selected)), view='daily';
 const app=document.getElementById('app'), dialog=document.getElementById('entry-dialog');
@@ -66,7 +66,7 @@ function render(){
   app.innerHTML=`<div class="shell"><aside class="sidebar">
     <div class="brand"><span class="brand-mark">${icon('mark',28)}</span>RepLedger</div>
     <div class="nav-wrap"><div class="side-label nav-label">Workspace</div><nav class="nav" aria-label="Main navigation">${nav.map(([id,ic,label])=>'<button data-view="'+id+'" class="'+(view===id?'active':'')+'" '+(view===id?'aria-current="page"':'')+'>'+icon(ic,21)+label+'</button>').join('')}</nav></div>
-    <div class="side-bottom"><div><div class="side-label">Weight unit</div>${unitControls()}</div><div><div class="side-label">Your data</div>${exportButton()}<p class="privacy" style="margin-top:10px">Saved on this device. Export a copy for your records.</p></div></div>
+    <div class="side-bottom"><div><div class="side-label">Weight unit</div>${unitControls()}</div><div><div class="side-label">Your data</div>${exportButton()}<div class="sync-controls"></div><p class="privacy" style="margin-top:10px">Saved on this device. Export a copy for your records.</p></div></div>
   </aside><main class="main"><div class="content">
     <header class="top"><div><h1>${title}</h1><p class="subtitle">${subtitle}</p></div><div class="date-chip">${icon('calendar',17)}${format(new Date(),{weekday:'short',month:'short',day:'numeric'})}</div></header>
     ${view!=='history'?`<section class="hero" aria-label="Weekly summary"><div class="hero-copy"><span class="eyebrow">Training overview</span><h2>Week at a glance</h2><div class="metrics"><div class="metric"><strong>${daysLogged}/7</strong><span>Days logged</span></div><div class="metric"><strong>${weekEntries.length}</strong><span>Exercises</span></div><div class="metric"><strong>${sets}</strong><span>Sets</span></div></div></div><div class="hero-art">${art()}</div></section>
@@ -74,8 +74,9 @@ function render(){
     <div class="week-grid">${days.map((d,i)=>'<button class="day '+(d===selected?'selected ':'')+(d===today()?'today ':'')+(entriesOn(d).length?'logged':'')+'" data-date="'+d+'" aria-label="'+format(parseDate(d),{weekday:'long',month:'long',day:'numeric'})+(entriesOn(d).length?', logged':'')+'" aria-pressed="'+(d===selected)+'"><span class="weekday">'+format(parseDate(d),{weekday:'short'})+'</span><span class="number">'+parseDate(d).getDate()+'</span><span class="dot"></span></button>').join('')}</div></section>` : ''}
     ${view==='daily'?dailySection():view==='weekly'?weeklySection(days):historySection()}
     ${view==='daily'?'<button class="primary mobile-log" data-action="add">'+icon('plus',20)+' Log exercise</button>':''}
-    <div class="mobile-tools"><div>${unitControls()}</div>${exportButton()}</div>
+    <div class="mobile-tools"><div>${unitControls()}</div>${exportButton()}</div><div class="mobile-sync sync-controls"></div>
   </div></main></div>`;
+  renderSyncControls();
 }
 function dailySection(){
   const list=entriesOn(selected);
@@ -123,6 +124,7 @@ function exportExcel(){
 }
 document.addEventListener('click',event=>{
   const b=event.target.closest('button');if(!b)return;
+  if(b.dataset.sync){handleExcelSync(b.dataset.sync);return}
   if(b.dataset.view){view=b.dataset.view;render();return}
   if(b.dataset.unit){data.unit=b.dataset.unit;save();render();return}
   if(b.dataset.date){selected=b.dataset.date;if(view==='weekly')view='daily';render();return}
@@ -162,5 +164,70 @@ dialog.addEventListener('submit',event=>{
   if(!save()){data.entries=previous;return}
   selected=entry.date;weekStart=monday(parseDate(selected));view='daily';dialog.close();render();notify('Exercise saved.');
 });
+// Optional local Excel file sync on browsers with the File System Access API.
+const canSyncExcel=typeof window.showSaveFilePicker==='function' && 'indexedDB' in window;
+let excelHandle=null, excelPermission='none', syncChain=Promise.resolve();
+function handleStore(mode, value){
+  return new Promise((resolve,reject)=>{
+    const request=indexedDB.open('repledger-files',1);
+    request.onupgradeneeded=()=>request.result.createObjectStore('files');
+    request.onerror=()=>reject(request.error);
+    request.onsuccess=()=>{
+      const db=request.result, tx=db.transaction('files',mode==='get'?'readonly':'readwrite'), store=tx.objectStore('files');
+      const op=mode==='get'?store.get('excel'):mode==='put'?store.put(value,'excel'):store.delete('excel');
+      tx.oncomplete=()=>{db.close();resolve(op.result)};
+      tx.onerror=()=>{db.close();reject(tx.error)};
+    };
+  });
+}
+function renderSyncControls(){
+  document.querySelectorAll('.sync-controls').forEach(el=>{
+    if(!canSyncExcel){el.innerHTML='';return}
+    el.innerHTML=excelHandle
+      ? (excelPermission==='granted'?'<p class="hint">Excel file connected</p>':'<button class="text-btn" data-sync="connect">Reconnect Excel file</button>')+'<button class="sync-link" data-sync="disconnect">Disconnect</button>'
+      : '<button class="text-btn" data-sync="connect">Sync Excel file</button>';
+  });
+}
+async function writeExcelFile(handle,blob){
+  const writable=await handle.createWritable();
+  await writable.write(blob);await writable.close();
+}
+function queueExcelSync(){
+  if(!excelHandle || excelPermission!=='granted')return;
+  const handle=excelHandle, blob=createWorkoutWorkbook(data.entries);
+  syncChain=syncChain.then(()=>writeExcelFile(handle,blob)).catch(()=>{
+    excelPermission='prompt';renderSyncControls();notify('Excel sync paused. Reconnect to resume.');
+  });
+}
+async function handleExcelSync(action){
+  if(!canSyncExcel)return;
+  if(action==='disconnect'){
+    await syncChain;excelHandle=null;excelPermission='none';
+    try{await handleStore('delete')}catch{}
+    renderSyncControls();notify('Excel file disconnected.');return;
+  }
+  try{
+    let handle=excelHandle;
+    if(handle){
+      const permission=await handle.requestPermission({mode:'readwrite'});
+      if(permission!=='granted'){notify('Excel file permission was not granted.');return}
+    }else{
+      handle=await window.showSaveFilePicker({suggestedName:'RepLedger-workouts.xlsx',types:[{description:'Excel workbook',accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx']}}]});
+    }
+    await writeExcelFile(handle,createWorkoutWorkbook(data.entries));
+    excelHandle=handle;excelPermission='granted';
+    try{await handleStore('put',handle)}catch{notify('File connected for this visit only.');renderSyncControls();return}
+    renderSyncControls();notify('Excel file connected.');
+  }catch(error){if(error.name!=='AbortError')notify('Could not connect the Excel file.');}
+}
+async function restoreExcelHandle(){
+  if(!canSyncExcel)return;
+  try{
+    excelHandle=await handleStore('get')||null;
+    if(excelHandle)excelPermission=await excelHandle.queryPermission({mode:'readwrite'});
+    renderSyncControls();
+  }catch{}
+}
 render();
+restoreExcelHandle();
 if('serviceWorker' in navigator && location.protocol!=='file:') window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));

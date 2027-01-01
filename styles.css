@@ -12,3 +12,5 @@
  .section-head .primary[data-action="add"]{display:none}
  .main{padding-bottom:90px}
 }
+.sync-controls{margin-top:10px}.sync-controls:empty{display:none}.sync-link{border:0;background:transparent;text-decoration:underline;font-size:12px;padding:5px 0;font-weight:700}.mobile-sync{display:none}
+@media(max-width:720px){.mobile-sync:not(:empty){display:block}}
